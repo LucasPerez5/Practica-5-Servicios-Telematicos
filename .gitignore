@@ -1,0 +1,4 @@
+venv/
+flask/
+__pycache__/
+*.pyc
