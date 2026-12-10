@@ -7,58 +7,67 @@ import json
 import urllib3
 import mysql.connector
 
-db = mysql.connector.connect(host = "localhost", user = "adroom", passwd = "adminroom", db = "iroom")
+db = mysql.connector.connect(host="localhost", user="adroom", passwd="adminroom", db="iroom")
 
 type_sensor = ['temperature', 'humidity', 'light', 'sound', 'motion']
-last_value = [0,0,0,0,0,0,0,0]
+last_value = [0, 0, 0, 0, 0, 0, 0, 0]
 
-#PONER LA IP DE LA MÁQUINA VIRTUAL EN LA QUE ESTÉ CORRIENDO EL EMULADOR
 server = 'http://127.0.0.1:8000/'
-#server = 'http://10.0.21.132:8000/'
 http = urllib3.PoolManager()
+
+
 def updateSensor(code):
-	value = 0
+	sensor = type_sensor[code]
+	value = last_value[code]
 	try:
+		response = http.request('GET', server + sensor)
+		data = json.loads(response.data.decode('utf-8'))
+		value = data[sensor]
+	except Exception as e:
+		print('Error al leer dato de sensor', sensor, e)
+		return
 
-		""" PARTE 1:COMPLETAR AQUÍ EL CÓDIGO PARA LLEER EL VALOR DE UN SENSOR CON API REST"""
-
-	except ValueError:
-		print ('Error de leer dato de sensor')
 	if value != last_value[code]:
 		try:
+			cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", (sensor, value))
+			db.commit()
+			last_value[code] = value
+			print(f"Guardado en BBDD -> {sensor}: {value}")
+		except Exception as e:
+			print('Error al insertar en base de datos:', e)
 
-			""" PARTE 1: COMPLETAR AQUÍ EL CÓDIGO PARA ESCRIBIR EN LA BASE DE DATOS EL VALOR DEL SENSOR"""
-
-		except ValueError:
-			print ('Error al insertar en base de datos')
 
 def controlLightColor():
-	try:
-		cursor.execute ("""SELECT valor FROM sensors WHERE nombre='red' order by time desc""")
-		red = int(cursor.fetchone()[0])
-		if (red != last_value[5]):
-			last_value[5] = red
-			print ("red:" + str(red))
-			response = http.request('PUT', server+'red/'+str(red))
-	except ValueError:
-		print ('Error al consultar de base de datos o conectar con iroom')
+	db.commit()
+	colors = [('red', 5), ('green', 6), ('blue', 7)]
+	for color_name, idx in colors:
+		try:
+			cursor.execute("""SELECT valor FROM sensors WHERE nombre=%s ORDER BY time DESC LIMIT 1""", (color_name,))
+			row = cursor.fetchone()
+			if row is not None:
+				val = int(row[0])
+				if val != last_value[idx]:
+					last_value[idx] = val
+					print(f"{color_name}: {val}")
+					http.request('PUT', server + color_name + '/' + str(val))
+		except Exception as e:
+			print(f'Error al procesar color {color_name}:', e)
 
-		""" PARTE 1: COMPLETAR AQUI EL RESTO DE CÓDIGO PARA PROCESAR EL COLOR VERDE Y AZUL"""
 
 if __name__ == "__main__":
-	cursor=db.cursor(buffered=True)
-	cursor.execute ("""DROP table sensors""")
-	cursor.execute ("""create table sensors( time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, nombre VARCHAR(15), valor INTEGER)""")
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('temperature', 20))
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('humidity', 40))
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('light', 30))
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('sound', 10))
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('motion', 0))
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('red', 20))
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('blue', 20))
-	cursor.execute ("""INSERT INTO sensors(nombre, valor) values(%s, %s)""", ('green', 20))
+	cursor = db.cursor(buffered=True)
+	cursor.execute("""DROP TABLE IF EXISTS sensors""")
+	cursor.execute("""CREATE TABLE sensors(time TIMESTAMP DEFAULT CURRENT_TIMESTAMP, nombre VARCHAR(15), valor INTEGER)""")
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('temperature', 20))
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('humidity', 40))
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('light', 30))
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('sound', 10))
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('motion', 0))
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('red', 20))
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('blue', 20))
+	cursor.execute("""INSERT INTO sensors(nombre, valor) VALUES(%s, %s)""", ('green', 20))
 	db.commit()
-	print ('Base de datos creada, comienza la consulta de sensores')
+	print('Base de datos creada, comienza la consulta de sensores')
 	while True:
 		for code in range(0, 5):
 			updateSensor(code)
