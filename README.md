@@ -1,4 +1,3 @@
-git add README.md
-git commit -m "Actualizar README"
-git push -u origin main
-
+Lucas Perez y Marcos Herranz
+Ingenieria Telematica
+Grupo 3D2 (8:00-10:00)
